@@ -47,8 +47,8 @@ export function openHelpModal(editor, triggerBtn) {
           <div class="help-row"><span class="help-key">Horizontal Rule</span><span class="help-value">---</span></div>
 
           <div class="help-section-title">Math & Diagrams</div>
-          <div class="help-row"><span class="help-key">Inline Math</span><span class="help-value">$math$</span></div>
-          <div class="help-row"><span class="help-key">Block Math</span><span class="help-value">$$math$$</span></div>
+          <div class="help-row"><span class="help-key">Inline Math</span><span class="help-value">\\(math\\)</span></div>
+          <div class="help-row"><span class="help-key">Block Math</span><span class="help-value">$$math$$ / \\[math\\]</span></div>
         </div>
       </div>
 

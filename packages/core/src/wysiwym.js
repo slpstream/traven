@@ -12,7 +12,7 @@ import { viewToEditor } from "./bridge.js";
 import { parseMarkdownTable, openTableModal, openImageModal, openComponentModal, openVideoModal, openAudioModal, openFigureModal } from "./toolbar/modal.js";
 import { sanitizeUrl, parseVideoUrl } from "./security.js";
 import { ensureKatex } from "./math-parser.js";
-import { escapeHtmlAttr } from "./renderer/TravenRenderer.js";
+import { escapeHtml, escapeHtmlAttr } from "./renderer/TravenRenderer.js";
 
 // --- Custom Widget Types ---
 
@@ -23,50 +23,54 @@ import { escapeHtmlAttr } from "./renderer/TravenRenderer.js";
 export function renderInlineMarkdown(text) {
   if (!text) return "";
 
-  // Protect math blocks first (before any HTML escaping!)
+  const codeSpans = [];
   const mathBlocks = [];
   let html = text;
-  
-  // 1. Display math $$...$$
-  html = html.replace(/(?<!\\)\$\$([\s\S]*?)(?<!\\)\$\$/g, (match, math) => {
-    const index = mathBlocks.length;
-    let rendered = "";
-    const katex = typeof window !== "undefined" ? window["katex"] : null;
-    if (katex) {
-      try {
-        rendered = katex.renderToString(math, {
-          displayMode: true,
-          throwOnError: false
-        });
-      } catch (e) {
-        rendered = `<div class="katex-display-fallback">$$${math}$$</div>`;
-      }
-    } else {
-      rendered = `<div class="katex-display-fallback">$$${math}$$</div>`;
-    }
-    mathBlocks.push(rendered);
-    return `MATHSPANXPLACEHOLDERX${index}`;
+
+  // Protect inline code spans first so math delimiters and HTML inside code are untouched.
+  html = html.replace(/`([^`\n]+)`/g, (match, code) => {
+    const index = codeSpans.length;
+    codeSpans.push(`<code>${escapeHtml(code)}</code>`);
+    return `CODESPANXPLACEHOLDERX${index}`;
   });
 
-  // 2. Inline math $...$
-  html = html.replace(/(?<!\\)\$((?!\s)[^\$\n\r]+?(?<!\s)(?<!\\))\$/g, (match, math) => {
+  const renderMathBlock = (expr, displayMode, openDelim, closeDelim) => {
     const index = mathBlocks.length;
-    let rendered = "";
     const katex = typeof window !== "undefined" ? window["katex"] : null;
+    let rendered = "";
     if (katex) {
       try {
-        rendered = katex.renderToString(math, {
-          displayMode: false,
+        rendered = katex.renderToString(expr, {
+          displayMode,
           throwOnError: false
         });
       } catch (e) {
-        rendered = `<span class="katex-inline-fallback">$${math}$</span>`;
+        rendered = displayMode
+          ? `<div class="katex-display-fallback">${escapeHtml(openDelim)}${escapeHtml(expr)}${escapeHtml(closeDelim)}</div>`
+          : `<span class="katex-inline-fallback">${escapeHtml(openDelim)}${escapeHtml(expr)}${escapeHtml(closeDelim)}</span>`;
       }
     } else {
-      rendered = `<span class="katex-inline-fallback">$${math}$</span>`;
+      rendered = displayMode
+        ? `<div class="katex-display-fallback">${escapeHtml(openDelim)}${escapeHtml(expr)}${escapeHtml(closeDelim)}</div>`
+        : `<span class="katex-inline-fallback">${escapeHtml(openDelim)}${escapeHtml(expr)}${escapeHtml(closeDelim)}</span>`;
     }
     mathBlocks.push(rendered);
     return `MATHSPANXPLACEHOLDERX${index}`;
+  };
+
+  // 1. Display math $$...$$
+  html = html.replace(/(?<!\\)((?:\\\\)*)\$\$([\s\S]+?)(?<!\\)((?:\\\\)*)\$\$/g, (match, prefix, math, trailing) => {
+    return prefix + renderMathBlock(math + trailing, true, "$$", "$$");
+  });
+
+  // 2. Display math \[...\]
+  html = html.replace(/(?<!\\)((?:\\\\)*)\\\[([\s\S]+?)(?<!\\)((?:\\\\)*)\\\]/g, (match, prefix, math, trailing) => {
+    return prefix + renderMathBlock(math + trailing, true, "\\[", "\\]");
+  });
+
+  // 3. Inline math \(...\)
+  html = html.replace(/(?<!\\)((?:\\\\)*)\\\(([\s\S]+?)(?<!\\)((?:\\\\)*)\\\)/g, (match, prefix, math, trailing) => {
+    return prefix + renderMathBlock(math + trailing, false, "\\(", "\\)");
   });
 
   // Now escape HTML characters in the remaining non-math text to prevent XSS
@@ -76,14 +80,6 @@ export function renderInlineMarkdown(text) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
-
-  // Protect inline code spans first to prevent formatting parsing inside them
-  const codeSpans = [];
-  html = html.replace(/`(.*?)`/g, (match, code) => {
-    const index = codeSpans.length;
-    codeSpans.push(`<code>${code}</code>`);
-    return `CODESPANXPLACEHOLDERX${index}`;
-  });
 
   html = html.replace(/!\[(.*?)\]\((.*?)\)/g, (match, alt, src) => {
     let cleanSrc = sanitizeUrl(src);

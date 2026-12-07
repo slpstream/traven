@@ -1,6 +1,14 @@
 // @ts-check
 import { tags } from "@lezer/highlight";
 
+function isEscaped(cx, pos) {
+  let backslashes = 0;
+  while (pos - 1 - backslashes >= cx.offset && cx.char(pos - 1 - backslashes) === 92 /* '\\' */) {
+    backslashes++;
+  }
+  return (backslashes & 1) === 1;
+}
+
 export const MathExtension = {
   defineNodes: [
     { name: "InlineMath" },
@@ -12,48 +20,36 @@ export const MathExtension = {
       name: "InlineMath",
       before: "Escape",
       parse(cx, next, pos) {
-        if (next !== 36 /* '$' */) return -1;
+        if (isEscaped(cx, pos)) return -1;
 
-        const isDisplay = cx.char(pos + 1) === 36; // '$$'
-        const delimLen = isDisplay ? 2 : 1;
+        let isDisplay = false;
+        let closeA = -1;
+        let closeB = -1;
 
-        // For inline math, the character right after the opening '$' must not be a space or newline.
-        if (!isDisplay) {
-          const nextChar = cx.char(pos + 1);
-          if (nextChar === 32 || nextChar === 9 || nextChar === 10 || nextChar === 13) {
-            return -1;
-          }
+        if (next === 36 /* '$' */ && cx.char(pos + 1) === 36) {
+          isDisplay = true;
+          closeA = 36;
+          closeB = 36;
+        } else if (next === 92 /* '\\' */ && cx.char(pos + 1) === 91 /* '[' */) {
+          isDisplay = true;
+          closeA = 92;
+          closeB = 93; /* ']' */
+        } else if (next === 92 /* '\\' */ && cx.char(pos + 1) === 40 /* '(' */) {
+          isDisplay = false;
+          closeA = 92;
+          closeB = 41; /* ')' */
+        } else {
+          return -1;
         }
 
-        // Search for the matching closing delimiter
-        let scan = pos + delimLen;
+        // Search for the matching unescaped closing 2-character delimiter
+        let scan = pos + 2;
         let endPos = -1;
         while (scan < cx.end) {
-          const ch = cx.char(scan);
-          if (isDisplay) {
-            if (ch === 36 && cx.char(scan + 1) === 36) {
-              // Found closing '$$'
-              // Verify it's not escaped
-              if (cx.char(scan - 1) !== 92 /* '\\' */) {
-                endPos = scan + 2;
-                break;
-              }
-            }
-          } else {
-            if (ch === 36) {
-              // Found closing '$'
-              // Make sure it's not display math '$$'
-              if (cx.char(scan + 1) === 36) {
-                scan += 2;
-                continue;
-              }
-              // Verify it's not escaped and not preceded by space/newline
-              const prevChar = cx.char(scan - 1);
-              if (prevChar !== 32 && prevChar !== 9 && prevChar !== 10 && prevChar !== 13 && prevChar !== 92) {
-                endPos = scan + 1;
-                break;
-              }
-            }
+          if (cx.char(scan) === closeA && cx.char(scan + 1) === closeB && !isEscaped(cx, scan)) {
+            if (scan === pos + 2) return -1; // Reject empty delimiters ($$$$, \[\], \(\))
+            endPos = scan + 2;
+            break;
           }
           scan++;
         }
@@ -62,8 +58,8 @@ export const MathExtension = {
 
         const nodeName = isDisplay ? "BlockMath" : "InlineMath";
         const children = [
-          cx.elt("MathMark", pos, pos + delimLen),
-          cx.elt("MathMark", endPos - delimLen, endPos)
+          cx.elt("MathMark", pos, pos + 2),
+          cx.elt("MathMark", endPos - 2, endPos)
         ];
 
         cx.addElement(cx.elt(nodeName, pos, endPos, children));

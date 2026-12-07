@@ -5,11 +5,13 @@ import { TravenPlugin } from "./TravenPlugin.js";
 import { ensureKatex } from "../math-parser.js";
 
 export class MathWidget extends WidgetType {
-  constructor(math, isBlock, nodeFrom) {
+  constructor(math, isBlock, nodeFrom, openDelim = isBlock ? "$$" : "\\(", closeDelim = isBlock ? "$$" : "\\)") {
     super();
     this.math = math;
     this.isBlock = isBlock;
     this.nodeFrom = nodeFrom;
+    this.openDelim = openDelim;
+    this.closeDelim = closeDelim;
   }
 
   toDOM(view) {
@@ -21,7 +23,7 @@ export class MathWidget extends WidgetType {
       e.preventDefault();
       e.stopPropagation();
       // Put cursor inside the delimiters to trigger isCursorInside
-      view.dispatch({ selection: { anchor: this.nodeFrom + (this.isBlock ? 2 : 1) } });
+      view.dispatch({ selection: { anchor: this.nodeFrom + this.openDelim.length } });
       view.focus();
     });
 
@@ -33,15 +35,15 @@ export class MathWidget extends WidgetType {
             throwOnError: false
           });
         } catch (e) {
-          wrapper.textContent = (this.isBlock ? "$$" : "$") + this.math + (this.isBlock ? "$$" : "$");
+          wrapper.textContent = this.openDelim + this.math + this.closeDelim;
         }
       } else {
-        wrapper.textContent = (this.isBlock ? "$$" : "$") + this.math + (this.isBlock ? "$$" : "$");
+        wrapper.textContent = this.openDelim + this.math + this.closeDelim;
       }
     });
 
     if (!window["katex"]) {
-      wrapper.textContent = (this.isBlock ? "$$" : "$") + this.math + (this.isBlock ? "$$" : "$");
+      wrapper.textContent = this.openDelim + this.math + this.closeDelim;
       ensureKatex().then(() => {
         if (view && !view.destroyed) {
           view.requestMeasure();
@@ -53,7 +55,13 @@ export class MathWidget extends WidgetType {
   }
 
   eq(other) {
-    return this.math === other.math && this.isBlock === other.isBlock && this.nodeFrom === other.nodeFrom;
+    return (
+      this.math === other.math &&
+      this.isBlock === other.isBlock &&
+      this.nodeFrom === other.nodeFrom &&
+      this.openDelim === other.openDelim &&
+      this.closeDelim === other.closeDelim
+    );
   }
 
   ignoreEvent() { return false; }
@@ -77,29 +85,22 @@ export class MathPlugin extends TravenPlugin {
           return false;
         }
 
-        if (node.name === "InlineMath") {
+        if (node.name === "InlineMath" || node.name === "BlockMath") {
+          const isBlock = node.name === "BlockMath";
           const isCursorInside = cursorHead > node.from && cursorHead < node.to;
           const isSuppressed = suppressed && suppressed.some(s => s.from === node.from && s.to === node.to);
 
           if (!isCursorInside || isSuppressed) {
-            const mathText = state.sliceDoc(node.from + 1, node.to - 1);
-            decorations.push({
-              from: node.from,
-              to: node.to,
-              deco: Decoration.replace({ widget: new MathWidget(mathText, false, node.from) })
-            });
-            return false;
-          }
-        } else if (node.name === "BlockMath") {
-          const isCursorInside = cursorHead > node.from && cursorHead < node.to;
-          const isSuppressed = suppressed && suppressed.some(s => s.from === node.from && s.to === node.to);
-
-          if (!isCursorInside || isSuppressed) {
+            const openDelim = state.sliceDoc(node.from, node.from + 2);
+            const closeDelim = state.sliceDoc(node.to - 2, node.to);
             const mathText = state.sliceDoc(node.from + 2, node.to - 2);
+            const decoOpts = isBlock
+              ? { widget: new MathWidget(mathText, true, node.from, openDelim, closeDelim), block: true }
+              : { widget: new MathWidget(mathText, false, node.from, openDelim, closeDelim) };
             decorations.push({
               from: node.from,
               to: node.to,
-              deco: Decoration.replace({ widget: new MathWidget(mathText, true, node.from), block: true })
+              deco: Decoration.replace(decoOpts)
             });
             return false;
           }

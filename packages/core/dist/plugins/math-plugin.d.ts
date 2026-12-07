@@ -1,8 +1,10 @@
 export class MathWidget extends WidgetType {
-    constructor(math: any, isBlock: any, nodeFrom: any);
+    constructor(math: any, isBlock: any, nodeFrom: any, openDelim?: string, closeDelim?: string);
     math: any;
     isBlock: any;
     nodeFrom: any;
+    openDelim: string;
+    closeDelim: string;
     toDOM(view: any): HTMLDivElement | HTMLSpanElement;
     eq(other: any): boolean;
     ignoreEvent(): boolean;

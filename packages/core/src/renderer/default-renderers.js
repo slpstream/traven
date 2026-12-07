@@ -165,18 +165,22 @@ export function defaultNodeRenderer(node, childrenHtml, docText) {
       return `<a href="${escapeHtmlAttr(sanitizeUrl(finalHref))}" target="_blank" rel="noopener noreferrer">${escapeHtml(url)}</a>`;
     }
     case "BlockMath": {
+      const openDelim = docText.slice(node.from, node.from + 2);
+      const closeDelim = docText.slice(node.to - 2, node.to);
       const math = docText.slice(node.from + 2, node.to - 2);
       if (typeof window !== "undefined" && /** @type {any} */ (window).katex) {
         return /** @type {any} */ (window).katex.renderToString(math, { displayMode: true, throwOnError: false }) + "\n";
       }
-      return `<div class="katex-display-fallback">$$${escapeHtml(math)}$$</div>\n`;
+      return `<div class="katex-display-fallback">${escapeHtml(openDelim)}${escapeHtml(math)}${escapeHtml(closeDelim)}</div>\n`;
     }
     case "InlineMath": {
-      const math = docText.slice(node.from + 1, node.to - 1);
+      const openDelim = docText.slice(node.from, node.from + 2);
+      const closeDelim = docText.slice(node.to - 2, node.to);
+      const math = docText.slice(node.from + 2, node.to - 2);
       if (typeof window !== "undefined" && /** @type {any} */ (window).katex) {
         return /** @type {any} */ (window).katex.renderToString(math, { displayMode: false, throwOnError: false });
       }
-      return `<span class="katex-inline-fallback">$${escapeHtml(math)}$</span>`;
+      return `<span class="katex-inline-fallback">${escapeHtml(openDelim)}${escapeHtml(math)}${escapeHtml(closeDelim)}</span>`;
     }
     case "Table":
       return `<table>\n${childrenHtml}</tbody>\n</table>\n`;

@@ -212,11 +212,41 @@ describe('Traven Renderer Golden Tests', () => {
 
   describe('Math and Mermaid', () => {
     it('renders inline math', () => {
-      expect(render('Here is math $E=mc^2$ inline.')).toContain('<span class="katex-inline-mocked">E=mc^2</span>');
+      expect(render('Here is math \\(E=mc^2\\) inline.')).toContain('<span class="katex-inline-mocked">E=mc^2</span>');
     });
 
     it('renders block math', () => {
       expect(render('$$\na^2 + b^2 = c^2\n$$')).toContain('<div class="katex-display-mocked">\na^2 + b^2 = c^2\n</div>');
+    });
+
+    it('renders bracket display math', () => {
+      expect(render('\\[a^2 + b^2 = c^2\\]')).toContain('<div class="katex-display-mocked">a^2 + b^2 = c^2</div>');
+    });
+
+    it('preserves markdown formatting between multiple dollar signs', () => {
+      const html1 = render('The price was $10 and **an extra fee** of $2 for shipping');
+      expect(html1).toContain('<strong>an extra fee</strong>');
+      expect(html1).toContain('$10');
+      expect(html1).toContain('$2');
+      expect(html1).not.toContain('katex-inline');
+
+      const html2 = render('The price was ($10) and **an extra fee** ($2) for shipping');
+      expect(html2).toContain('<strong>an extra fee</strong>');
+      expect(html2).toContain('($10)');
+      expect(html2).toContain('($2)');
+      expect(html2).not.toContain('katex-inline');
+
+      const html3 = render('The price was $10and *an extra fee* of $2 for shipping');
+      expect(html3).toContain('<em>an extra fee</em>');
+      expect(html3).not.toContain('katex-inline');
+    });
+
+    it('preserves dollar currency and renders \\(...\\) inside component bodies', () => {
+      const html = render('<Callout type="info">\nCost is $10 and **extra** $2, plus \\(E=mc^2\\).\n</Callout>');
+      expect(html).toContain('<strong>extra</strong>');
+      expect(html).toContain('$10');
+      expect(html).toContain('$2');
+      expect(html).toContain('<span class="katex-inline-mocked">E=mc^2</span>');
     });
 
     it('renders mermaid blocks', () => {
